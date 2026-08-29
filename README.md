@@ -1,12 +1,53 @@
-# An MCP-based Chatbot
+# TinyEye
 
-> **Fork note — TinyEye.** This is a fork of
-> [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32). It adds a custom board
-> for the **Seeed Studio XIAO ESP32-S3 Sense** (camera + PDM mic) with an
-> independent MQTT bridge: take a photo, have the assistant describe it, publish
-> the result, and drive the device over MQTT. See
-> [`main/boards/xiao-esp32s3-sense/README.md`](main/boards/xiao-esp32s3-sense/README.md).
-> Upstream code and its license are unchanged.
+A fork of [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) that adds a
+custom firmware for the **Seeed Studio XIAO ESP32-S3 Sense** (camera + PDM mic,
+no display/speaker). It turns the board into a tiny AI "eye": take a photo, have
+the assistant (**จ่อย / "Joy"**) describe it, and bridge everything over your own
+MQTT broker. Upstream code and its license are unchanged; the original project
+README is under [Upstream project](#upstream-project) below.
+
+## What this fork adds
+
+- **New board** — [`main/boards/xiao-esp32s3-sense/`](main/boards/xiao-esp32s3-sense/):
+  BOOT button (single-click photo→describe, double-click voice chat, long-press
+  mic mute), LED status feedback, camera + PDM-mic setup.
+- **MQTT bridge** — [`main/mqtt_forwarder.{h,cc}`](main/mqtt_forwarder.h): a second,
+  independent async MQTT client running alongside the xiaozhi connection.
+  Topics (`<device-id>` = Wi-Fi MAC without colons):
+  | Direction | Topic | Payload |
+  |---|---|---|
+  | out | `tinyeye/<device-id>/vision` | JSON `{device,text,ts}` — reply / vision answer |
+  | in  | `tinyeye/<device-id>/ask` | text — take a photo and ask this question about it |
+  | in  | `tinyeye/<device-id>/mic` | `on` / `off` / `toggle` |
+- **Config & secrets** — [`main/config_secret.h.example`](main/config_secret.h.example):
+  copy to `main/config_secret.h` (gitignored) to override broker/credentials.
+  The default broker is the public `broker.emqx.io` (anonymous), so it works out
+  of the box.
+- **Integration hooks** — `main/application.cc` (MQTT init, mic control, TTS-reply
+  forwarding) and `main/mcp_server.cc` (`self.audio.set_microphone` tool).
+
+**Full details, build, flashing, and the `../ask` design notes:**
+[`main/boards/xiao-esp32s3-sense/README.md`](main/boards/xiao-esp32s3-sense/README.md).
+
+### Quick start
+
+```bash
+idf.py set-target esp32s3          # board is CONFIG_BOARD_TYPE_XIAO_ESP32S3_SENSE
+idf.py -p <PORT> flash monitor
+```
+Or flash the prebuilt firmware from the repo's **Releases** page:
+```bash
+esptool.py --chip esp32s3 -b 460800 write_flash 0x0 tinyeye-xiao-esp32s3-sense.bin
+```
+Wi-Fi is provisioned at runtime (connect to the device's `Xiaozhi-XXXX` access
+point). See the board README for details.
+
+---
+
+# Upstream project
+
+The original [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) README follows.
 
 (English | [中文](README_zh.md) | [日本語](README_ja.md))
 
