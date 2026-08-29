@@ -30,7 +30,7 @@ static constexpr const char* kDefaultVisionQuestion =
 // answer language. The vision endpoint receives no locale and otherwise defaults
 // to Chinese. Change this string for a different language.
 static constexpr const char* kAnswerLanguageHint =
-    " (กรุณาตอบเป็นภาษาไทย)";
+    "\nตอบเป็นภาษาไทยเท่านั้น ห้ามตอบเป็นภาษาจีน。请务必用泰语回答，不要使用中文。";
 
 class XiaoEsp32S3Sense : public WifiBoard {
 private:

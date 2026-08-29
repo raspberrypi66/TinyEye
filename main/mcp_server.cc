@@ -128,6 +128,10 @@ void McpServer::AddCommonTools() {
                     throw std::runtime_error("Failed to capture photo");
                 }
                 auto question = properties["question"].value<std::string>();
+                // Force the vision endpoint to answer in Thai (it gets no locale
+                // and otherwise defaults to Chinese). Mirrors kAnswerLanguageHint
+                // in the XIAO ESP32-S3 Sense board for the MQTT/BOOT photo paths.
+                question += "\nตอบเป็นภาษาไทยเท่านั้น ห้ามตอบเป็นภาษาจีน。请务必用泰语回答，不要使用中文。";
                 return camera->Explain(question);
             });
     }
