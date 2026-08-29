@@ -62,7 +62,19 @@ void McpServer::AddCommonTools() {
             codec->SetOutputVolume(properties["volume"].value<int>());
             return true;
         });
-    
+
+    AddTool("self.audio.set_microphone",
+        "Turn the microphone on or off. Use this when the user asks to mute, unmute, "
+        "disable, enable, or turn off/on the microphone. Set `enabled` to false to mute "
+        "(stops wake-word detection and listening), true to unmute.",
+        PropertyList({
+            Property("enabled", kPropertyTypeBoolean)
+        }),
+        [](const PropertyList& properties) -> ReturnValue {
+            Application::GetInstance().SetMicrophoneEnabled(properties["enabled"].value<bool>());
+            return true;
+        });
+
     auto backlight = board.GetBacklight();
     if (backlight) {
         AddTool("self.screen.set_brightness",

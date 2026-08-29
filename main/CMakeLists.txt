@@ -31,6 +31,7 @@ set(SOURCES "audio/audio_codec.cc"
             "protocols/websocket_protocol.cc"
             "mcp_server.cc"
             "system_info.cc"
+            "mqtt_forwarder.cc"
             "application.cc"
             "ota.cc"
             "settings.cc"
@@ -110,6 +111,8 @@ elseif(CONFIG_BOARD_TYPE_DF_K10)
     set(DEFAULT_EMOJI_COLLECTION noto-emoji_128)
 elseif(CONFIG_BOARD_TYPE_DF_S3_AI_CAM)
     set(BOARD_TYPE "df-s3-ai-cam")
+elseif(CONFIG_BOARD_TYPE_XIAO_ESP32S3_SENSE)
+    set(BOARD_TYPE "xiao-esp32s3-sense")
 elseif(CONFIG_BOARD_TYPE_ESP_BOX_3)
     set(BOARD_TYPE "esp-box-3")
     set(BUILTIN_TEXT_FONT font_noto_basic_20_4)
@@ -1045,6 +1048,8 @@ idf_component_register(SRCS ${SOURCES}
                         efuse
                         bt
                         fatfs
+                        mqtt
+                        json
                         ${MAIN_PRIV_REQUIRES_EXTRA}
                     )
 

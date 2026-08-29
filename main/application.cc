@@ -9,6 +9,7 @@
 #include "mcp_server.h"
 #include "assets.h"
 #include "settings.h"
+#include "mqtt_forwarder.h"
 
 #include <cstring>
 #include <esp_log.h>
@@ -333,6 +334,22 @@ void Application::ActivationTask() {
     // Initialize the protocol
     InitializeProtocol();
 
+    // Initialize the MQTT forwarder (second, independent MQTT client that
+    // publishes the assistant's text reply to a user-controlled broker).
+    // Network is already up at this point; this never blocks on the broker.
+    mqtt_forwarder_init();
+
+    // The inbound "ask" topic (take a photo + ask a question via the vision
+    // endpoint) is wired up in the board, where the camera lives.
+
+    // Allow an inbound MQTT message to mute/unmute/toggle the microphone.
+    // action: 0 = off (mute), 1 = on, 2 = toggle.
+    mqtt_forwarder_set_mic_handler([](int action) {
+        auto& app = Application::GetInstance();
+        bool target = (action == 2) ? !app.IsMicrophoneEnabled() : (action == 1);
+        app.SetMicrophoneEnabled(target);
+    });
+
     // Signal completion to main loop
     xEventGroupSetBits(event_group_, MAIN_EVENT_ACTIVATION_DONE);
 }
@@ -415,7 +432,10 @@ void Application::CheckNewVersion() {
 
             char error_message[128];
             snprintf(error_message, sizeof(error_message), "code=%d, url=%s", err, ota_->GetCheckVersionUrl().c_str());
-            char buffer[256];
+            // 512 (not 256): some locales' format string (e.g. th-TH, multi-byte
+            // UTF-8) plus the up-to-127-byte error_message can exceed 256 and
+            // trip -Werror=format-truncation.
+            char buffer[512];
             snprintf(buffer, sizeof(buffer), Lang::Strings::CHECK_NEW_VERSION_FAILED, retry_delay, error_message);
             Alert(Lang::Strings::ERROR, buffer, "cloud_slash", Lang::Sounds::OGG_EXCLAMATION);
 
@@ -524,11 +544,16 @@ void Application::InitializeProtocol() {
         if (strcmp(type->valuestring, "tts") == 0) {
             auto state = cJSON_GetObjectItem(root, "state");
             if (strcmp(state->valuestring, "start") == 0) {
+                // Begin buffering a new assistant reply for MQTT forwarding.
+                mqtt_forwarder_begin();
                 Schedule([this]() {
                     aborted_ = false;
                     SetDeviceState(kDeviceStateSpeaking);
                 });
             } else if (strcmp(state->valuestring, "stop") == 0) {
+                // Reply complete: publish the buffered text once, as a single
+                // MQTT message (avoids fragmented per-sentence messages).
+                mqtt_forwarder_flush();
                 Schedule([this]() {
                     if (GetDeviceState() == kDeviceStateSpeaking) {
                         if (listening_mode_ == kListeningModeManualStop) {
@@ -542,6 +567,8 @@ void Application::InitializeProtocol() {
                 auto text = cJSON_GetObjectItem(root, "text");
                 if (cJSON_IsString(text)) {
                     ESP_LOGI(TAG, "<< %s", text->valuestring);
+                    // Accumulate this sentence for MQTT forwarding (published on stop).
+                    mqtt_forwarder_append(text->valuestring);
                     Schedule([display, message = std::string(text->valuestring)]() {
                         display->SetChatMessage("assistant", message.c_str());
                     });
@@ -626,6 +653,11 @@ void Application::ShowActivationCode(const std::string& code, const std::string&
         digit_sound{'8', Lang::Sounds::OGG_8},
         digit_sound{'9', Lang::Sounds::OGG_9}
     }};
+
+    // Print the activation code to the serial console. On boards without a
+    // display or speaker (e.g. XIAO ESP32-S3 Sense) this is the only way to
+    // read the 6-digit code to enter on https://xiaozhi.me/console/agents.
+    ESP_LOGW(TAG, "==== Activation code: %s ====", code.c_str());
 
     // This sentence uses 9KB of SRAM, so we need to wait for it to finish
     Alert(Lang::Strings::ACTIVATION, message.c_str(), "link", Lang::Sounds::OGG_ACTIVATION);
@@ -873,7 +905,7 @@ void Application::HandleStateChangedEvent() {
             display->ClearChatMessages();  // Clear messages first
             display->SetEmotion("neutral"); // Then set emotion (wechat mode checks child count)
             audio_service_.EnableVoiceProcessing(false);
-            audio_service_.EnableWakeWordDetection(true);
+            audio_service_.EnableWakeWordDetection(microphone_enabled_);
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);
@@ -917,7 +949,7 @@ void Application::HandleStateChangedEvent() {
             if (listening_mode_ != kListeningModeRealtime) {
                 audio_service_.EnableVoiceProcessing(false);
                 // Only AFE wake word can be detected in speaking mode
-                audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
+                audio_service_.EnableWakeWordDetection(microphone_enabled_ && audio_service_.IsAfeWakeWord());
             }
             audio_service_.ResetDecoder();
             break;
@@ -1045,7 +1077,7 @@ void Application::WakeWordInvoke(const std::string& wake_word) {
         Schedule([this]() {
             AbortSpeaking(kAbortReasonNone);
         });
-    } else if (state == kDeviceStateListening) {   
+    } else if (state == kDeviceStateListening) {
         Schedule([this]() {
             if (protocol_) {
                 protocol_->CloseAudioChannel();
@@ -1116,6 +1148,37 @@ void Application::SetAecMode(AecMode mode) {
 
 void Application::PlaySound(const std::string_view& sound) {
     audio_service_.PlaySound(sound);
+}
+
+void Application::SetMicrophoneEnabled(bool enabled) {
+    // Runs on the main loop so it is safe to call from any task (MCP/MQTT/button).
+    Schedule([this, enabled]() {
+        microphone_enabled_ = enabled;
+        if (enabled) {
+            // Resume wake-word detection if we are idle (other states will
+            // re-enable it themselves via SetDeviceState, now that the flag is true).
+            if (GetDeviceState() == kDeviceStateIdle) {
+                audio_service_.EnableWakeWordDetection(true);
+            }
+            ESP_LOGW(TAG, "==== Microphone ENABLED ====");
+        } else {
+            // Stop any active listening session, then kill mic input. Routing
+            // back to Idle re-runs the state handler which (flag now false)
+            // keeps wake-word detection off.
+            if (GetDeviceState() == kDeviceStateListening) {
+                SetDeviceState(kDeviceStateIdle);
+            } else {
+                audio_service_.EnableVoiceProcessing(false);
+                audio_service_.EnableWakeWordDetection(false);
+            }
+            ESP_LOGW(TAG, "==== Microphone DISABLED (muted) ====");
+        }
+        // Refresh LED to reflect the (possibly unchanged) device state.
+        auto led = Board::GetInstance().GetLed();
+        if (led) {
+            led->OnStateChanged();
+        }
+    });
 }
 
 void Application::ResetProtocol() {

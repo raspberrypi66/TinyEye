@@ -1,5 +1,13 @@
 # An MCP-based Chatbot
 
+> **Fork note — TinyEye.** This is a fork of
+> [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32). It adds a custom board
+> for the **Seeed Studio XIAO ESP32-S3 Sense** (camera + PDM mic) with an
+> independent MQTT bridge: take a photo, have the assistant describe it, publish
+> the result, and drive the device over MQTT. See
+> [`main/boards/xiao-esp32s3-sense/README.md`](main/boards/xiao-esp32s3-sense/README.md).
+> Upstream code and its license are unchanged.
+
 (English | [中文](README_zh.md) | [日本語](README_ja.md))
 
 ## Introduction

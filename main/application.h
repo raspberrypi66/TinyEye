@@ -114,6 +114,12 @@ public:
     AecMode GetAecMode() const { return aec_mode_; }
     void PlaySound(const std::string_view& sound);
     AudioService& GetAudioService() { return audio_service_; }
+
+    // Microphone mute control (thread-safe; dispatches to the main loop).
+    // When disabled, wake-word detection and listening stay off across state
+    // changes until re-enabled (via voice MCP tool, MQTT, or BOOT long-press).
+    void SetMicrophoneEnabled(bool enabled);
+    bool IsMicrophoneEnabled() const { return microphone_enabled_; }
     
     /**
      * Reset protocol resources (thread-safe)
@@ -134,6 +140,7 @@ private:
     DeviceStateMachine state_machine_;
     ListeningMode listening_mode_ = kListeningModeAutoStop;
     AecMode aec_mode_ = kAecOff;
+    bool microphone_enabled_ = true;   // false = muted (privacy mute)
     std::string last_error_message_;
     AudioService audio_service_;
     std::unique_ptr<Ota> ota_;
