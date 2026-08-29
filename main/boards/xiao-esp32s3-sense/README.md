@@ -100,6 +100,29 @@ the defaults. For the public broker you can skip this step entirely.
 it from a phone/laptop, open the captive portal, and enter your Wi-Fi SSID +
 password. Credentials are stored in NVS on the device, never in the source tree.
 
+## Add the device to the xiaozhi platform
+
+The assistant (STT / LLM / TTS and the vision endpoint) runs on the xiaozhi.me
+cloud, so the device must be registered to an agent before it responds.
+
+1. Create an account and an agent at <https://xiaozhi.me> (console →
+   **Agents** / 控制台 → 智能体).
+2. Power the device and let it connect to Wi-Fi. On first activation it prints a
+   6-digit code to the serial console:
+   ```
+   ==== Activation code: 123456 ====
+   ```
+   This board has no display or speaker, so the **serial log is the only place**
+   to read the code (`idf.py -p <PORT> monitor`).
+3. In the console open your agent → **Add device** (添加设备) and enter the
+   6-digit code to bind this device to the agent.
+4. The device finishes activation and is ready. Configure the agent's language,
+   voice, and wake word on the platform (this build's local wake word is
+   **"Hi Joy"**).
+
+Once added, the agent's settings (persona, language, tools) apply to voice chat.
+The `../ask` vision endpoint is provisioned automatically during the session.
+
 ## Why `../ask` (photo) instead of a plain text-chat topic
 
 The xiaozhi protocol has **no dedicated text-query channel** (see

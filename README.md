@@ -40,8 +40,13 @@ Or flash the prebuilt firmware from the repo's **Releases** page:
 ```bash
 esptool.py --chip esp32s3 -b 460800 write_flash 0x0 tinyeye-xiao-esp32s3-sense.bin
 ```
-Wi-Fi is provisioned at runtime (connect to the device's `Xiaozhi-XXXX` access
-point). See the board README for details.
+After flashing:
+1. Connect the device to Wi-Fi (it starts a `Xiaozhi-XXXX` access point on first boot).
+2. Read the 6-digit activation code from the serial log and add the device to your
+   agent at <https://xiaozhi.me> (console → Agents → Add device).
+
+See the board README for the full setup, including
+[adding the device to the xiaozhi platform](main/boards/xiao-esp32s3-sense/README.md#add-the-device-to-the-xiaozhi-platform).
 
 ---
 
